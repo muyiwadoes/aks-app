@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: aks-app
+  labels:
+    app: aks-app
+spec:
+  type: LoadBalancer
+  selector:
+    app: aks-app
+  ports:
+    - name: http
+      protocol: TCP
+      port: 8888
+      targetPort: 8888

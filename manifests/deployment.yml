@@ -1,0 +1,24 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aks-app
+  labels:
+    app: aks-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: aks-app
+  template:
+    metadata:
+      labels:
+        app: aks-app
+    spec:
+      containers:
+        - name: aks-app
+          # Replace with the Azure Container Registry image and build tag.
+          image: YOUR_ACR_NAME.azurecr.io/aks-app:latest
+          ports:
+            - name: http
+              containerPort: 8888
+              protocol: TCP
