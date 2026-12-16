@@ -1,0 +1,12 @@
+{
+  "name": "aks-app",
+  "private": true,
+  "version": "0.0.1",
+  "description": "Node.js Express application for deployment to Azure Kubernetes Service",
+  "main": "app.js",
+  "author": "Muyiwa Idowu",
+  "dependencies": {
+    "express": "4.16.3",
+    "pug": "2.0.3"
+  }
+}
