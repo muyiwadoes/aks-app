@@ -1,0 +1,109 @@
+# Build and deploy aks-app to Azure Kubernetes Service.
+
+trigger:
+  - main
+
+resources:
+  - repo: self
+
+variables:
+  imageRepository: 'aks-app'
+
+  # Replace with the name of your Docker Registry service connection.
+  # Create a new Docker Registry service connection for your own ACR.
+  dockerRegistryServiceConnection: 'REPLACE_WITH_YOUR_ACR_SERVICE_CONNECTION'
+
+  # Replace with your own ACR login server, or create an Azure Container Registry.
+  containerRegistry: 'YOUR_ACR_NAME.azurecr.io'
+
+  # Replace with the name of your Azure Resource Manager service connection.
+  # Create this connection in Azure DevOps and authorise the pipeline to use it.
+  azureSubscriptionServiceConnection: 'REPLACE_WITH_YOUR_AZURE_RM_SERVICE_CONNECTION'
+
+  # Replace with your own Azure resource group and AKS cluster names.
+  azureResourceGroup: 'REPLACE_WITH_YOUR_RESOURCE_GROUP'
+  kubernetesCluster: 'REPLACE_WITH_YOUR_AKS_CLUSTER'
+
+  kubernetesNamespace: 'default'
+
+  # Kubernetes image-pull Secret resource name.
+  imagePullSecret: 'topnuch-auth'
+
+  dockerfilePath: '$(Build.SourcesDirectory)/Dockerfile'
+  buildContext: '$(Build.SourcesDirectory)'
+  tag: '$(Build.BuildId)'
+  vmImageName: 'ubuntu-latest'
+
+stages:
+  - stage: Build
+    displayName: Build and Push Image
+    jobs:
+      - job: Build
+        displayName: Build and Push
+        pool:
+          vmImage: $(vmImageName)
+        steps:
+          - task: Docker@2
+            displayName: Build and Push Image to ACR
+            inputs:
+              command: buildAndPush
+              containerRegistry: $(dockerRegistryServiceConnection)
+              repository: $(imageRepository)
+              Dockerfile: $(dockerfilePath)
+              buildContext: $(buildContext)
+              tags: |
+                $(tag)
+
+          - publish: manifests
+            artifact: manifests
+            displayName: Publish Kubernetes Manifests
+
+  - stage: Deploy
+    displayName: Deploy to AKS
+    dependsOn: Build
+    condition: succeeded()
+    jobs:
+      - deployment: Deploy
+        displayName: Deploy Application
+        pool:
+          vmImage: $(vmImageName)
+
+        # Create the aks-app environment in Azure DevOps before running this pipeline.
+        environment: 'aks-app'
+
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - download: current
+                  artifact: manifests
+
+                - task: KubernetesManifest@1
+                  displayName: Create ACR Image Pull Secret
+                  inputs:
+                    action: createSecret
+                    connectionType: azureResourceManager
+                    azureSubscriptionConnection: $(azureSubscriptionServiceConnection)
+                    azureResourceGroup: $(azureResourceGroup)
+                    kubernetesCluster: $(kubernetesCluster)
+                    namespace: $(kubernetesNamespace)
+                    secretType: dockerRegistry
+                    secretName: $(imagePullSecret)
+                    dockerRegistryEndpoint: $(dockerRegistryServiceConnection)
+
+                - task: KubernetesManifest@1
+                  displayName: Deploy Application to AKS
+                  inputs:
+                    action: deploy
+                    connectionType: azureResourceManager
+                    azureSubscriptionConnection: $(azureSubscriptionServiceConnection)
+                    azureResourceGroup: $(azureResourceGroup)
+                    kubernetesCluster: $(kubernetesCluster)
+                    namespace: $(kubernetesNamespace)
+                    manifests: |
+                      $(Pipeline.Workspace)/manifests/deployment.yml
+                      $(Pipeline.Workspace)/manifests/service.yml
+                    imagePullSecrets: |
+                      $(imagePullSecret)
+                    containers: |
+                      $(containerRegistry)/$(imageRepository):$(tag)
